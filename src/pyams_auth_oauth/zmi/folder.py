@@ -15,27 +15,27 @@
 This module holds views used to manage OAuth users folders.
 """
 
-from pyramid.decorator import reify
 from pyramid.view import view_config
-from zope.interface import Interface
+from zope.interface import Interface, implementer
 
-from pyams_auth_oauth.interfaces import IOAuthUser, IOAuthUsersFolderPlugin, \
-    OAUTH_USERS_FOLDER_LABEL
+from pyams_auth_oauth.interfaces import IOAuthUser, IOAuthUsersFolderPlugin, OAUTH_USERS_FOLDER_LABEL
 from pyams_auth_oauth.plugin import get_provider_info
+from pyams_auth_oauth.zmi.interfaces import IOAuthUsersSearchResultsTable, IOAuthUsersSearchView
 from pyams_form.ajax import ajax_form_config
 from pyams_form.field import Fields
 from pyams_layer.interfaces import IPyAMSLayer
 from pyams_pagelet.pagelet import pagelet_config
 from pyams_security.interfaces import ISecurityManager, IViewContextPermissionChecker
 from pyams_security.interfaces.base import MANAGE_SECURITY_PERMISSION
-from pyams_security_views.zmi import SecurityPluginsTable
-from pyams_security_views.zmi.plugin import SecurityPluginAddForm, \
-    SecurityPluginAddMenu, SecurityPluginPropertiesEditForm
+from pyams_security_views.zmi.interfaces import ISecurityPluginsView
+from pyams_security_views.zmi.plugin import SecurityPluginAddForm, SecurityPluginAddMenu, \
+    SecurityPluginPropertiesEditForm
 from pyams_skin.interfaces.view import IModalPage
 from pyams_table.column import GetAttrColumn
 from pyams_table.interfaces import IColumn, IValues
 from pyams_utils.adapter import ContextAdapter, ContextRequestViewAdapter, adapter_config
 from pyams_utils.date import EXT_DATETIME_FORMAT
+from pyams_utils.factory import factory_config
 from pyams_utils.registry import get_utility
 from pyams_utils.url import absolute_url
 from pyams_viewlet.viewlet import viewlet_config
@@ -56,7 +56,7 @@ from pyams_auth_oauth import _  # pylint: disable=ungrouped-imports
 
 
 @viewlet_config(name='add-oauth-folder-plugin.menu',
-                context=ISecurityManager, layer=IAdminLayer, view=SecurityPluginsTable,
+                context=ISecurityManager, layer=IAdminLayer, view=ISecurityPluginsView,
                 manager=IContextAddingsViewletManager, weight=60,
                 permission=MANAGE_SECURITY_PERMISSION)
 class OAuthFolderPluginAddMenu(SecurityPluginAddMenu):
@@ -97,12 +97,13 @@ class OAuthUsersSearchForm(SearchForm):  # pylint: disable=abstract-method
     def back_url(self):
         """URL to previous page"""
         manager = get_utility(ISecurityManager)
-        return absolute_url(manager, self.request, 'security-plugins.html')
+        return absolute_url(manager, self.request, 'admin#security-plugins.html')
 
 
 @pagelet_config(name='search.html',
                 context=IOAuthUsersFolderPlugin, layer=IPyAMSLayer,
                 permission=MANAGE_SECURITY_PERMISSION)
+@implementer(IOAuthUsersSearchView)
 class OAuthUsersSearchView(SearchView):
     """OAuth users search view"""
 
@@ -110,19 +111,14 @@ class OAuthUsersSearchView(SearchView):
     search_form = OAuthUsersSearchForm
 
 
+@factory_config(IOAuthUsersSearchResultsTable)
 class OAuthUsersSearchResultsTable(Table):
     """OAuth users search results table"""
 
-    @reify
-    def data_attributes(self):
-        attributes = super().data_attributes
-        attributes['table'].update({
-            'data-ams-order': '1,asc'
-        })
-        return attributes
+    sort_on = 1
 
 
-@adapter_config(required=(IOAuthUsersFolderPlugin, IAdminLayer, OAuthUsersSearchResultsTable),
+@adapter_config(required=(IOAuthUsersFolderPlugin, IAdminLayer, IOAuthUsersSearchResultsTable),
                 provides=IValues)
 class OAuthUsersSearchResultsValues(ContextRequestViewAdapter):
     """OAuth users search results values"""
@@ -136,7 +132,7 @@ class OAuthUsersSearchResultsValues(ContextRequestViewAdapter):
 
 
 @adapter_config(name='provider',
-                required=(IOAuthUsersFolderPlugin, IAdminLayer, OAuthUsersSearchResultsTable),
+                required=(IOAuthUsersFolderPlugin, IAdminLayer, IOAuthUsersSearchResultsTable),
                 provides=IColumn)
 class OAuthUsersSearchProviderColumn(IconColumn):
     """OAuth users search provider column"""
@@ -157,7 +153,7 @@ class OAuthUsersSearchProviderColumn(IconColumn):
 
 
 @adapter_config(name='name',
-                required=(IOAuthUsersFolderPlugin, IAdminLayer, OAuthUsersSearchResultsTable),
+                required=(IOAuthUsersFolderPlugin, IAdminLayer, IOAuthUsersSearchResultsTable),
                 provides=IColumn)
 class OAuthUsersSearchNameColumn(I18nColumnMixin, GetAttrColumn):
     """OAuth users search name column"""
@@ -170,7 +166,7 @@ class OAuthUsersSearchNameColumn(I18nColumnMixin, GetAttrColumn):
 
 
 @adapter_config(name='email',
-                required=(IOAuthUsersFolderPlugin, IAdminLayer, OAuthUsersSearchResultsTable),
+                required=(IOAuthUsersFolderPlugin, IAdminLayer, IOAuthUsersSearchResultsTable),
                 provides=IColumn)
 class OAuthUsersSearchEmailColumn(I18nColumnMixin, GetAttrColumn):
     """OAuth users search email column"""
@@ -182,8 +178,8 @@ class OAuthUsersSearchEmailColumn(I18nColumnMixin, GetAttrColumn):
     weight = 30
 
 
-@adapter_config(name='registration_date',
-                required=(IOAuthUsersFolderPlugin, IAdminLayer, OAuthUsersSearchResultsTable),
+@adapter_config(name='registration-date',
+                required=(IOAuthUsersFolderPlugin, IAdminLayer, IOAuthUsersSearchResultsTable),
                 provides=IColumn)
 class OAuthUsersSearchRegistrationDateColumn(I18nColumnMixin, DateColumn):
     """OAuth users search registration date column"""
@@ -196,7 +192,7 @@ class OAuthUsersSearchRegistrationDateColumn(I18nColumnMixin, DateColumn):
 
 
 @adapter_config(name='trash',
-                required=(IOAuthUsersFolderPlugin, IAdminLayer, OAuthUsersSearchResultsTable),
+                required=(IOAuthUsersFolderPlugin, IAdminLayer, IOAuthUsersSearchResultsTable),
                 provides=IColumn)
 class OAuthUsersSearchTrashColumn(TrashColumn):
     """OAuth users search trash column"""
@@ -209,15 +205,20 @@ class OAuthUsersSearchResultsView(SearchResultsView):
     """OAuth users search results view"""
 
     table_label = _("Search results")
-    table_class = OAuthUsersSearchResultsTable
+    table_class = IOAuthUsersSearchResultsTable
 
 
 @view_config(name='delete-element.json',
-             context=IOAuthUsersFolderPlugin, request_type=IPyAMSLayer,
-             permission=MANAGE_SECURITY_PERMISSION, renderer='json', xhr=True)
+             context=IOAuthUsersFolderPlugin,
+             request_type=IPyAMSLayer, request_method='POST',
+             permission=MANAGE_SECURITY_PERMISSION,
+             renderer='json')
 def delete_local_user(request):
     """Local user delete view"""
-    return delete_container_element(request)
+    return delete_container_element(request,
+                                    container_factory=IOAuthUsersFolderPlugin,
+                                    table_factory=IOAuthUsersSearchResultsTable,
+                                    parent_intf=IOAuthUsersFolderPlugin)
 
 
 #

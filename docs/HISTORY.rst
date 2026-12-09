@@ -1,6 +1,11 @@
 Changelog
 =========
 
+3.0.0
+-----
+ - updated Python support for versions 3.9 to 3.15
+ - migrated to PyAMS v3
+
 2.1.3
 -----
  - updated Gitlab-CI

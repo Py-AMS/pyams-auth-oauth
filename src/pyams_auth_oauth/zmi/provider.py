@@ -21,11 +21,11 @@ from json import JSONDecodeError
 from pyramid.decorator import reify
 from pyramid.events import subscriber
 from pyramid.view import view_config
-from zope.interface import Interface, Invalid
+from zope.interface import Interface, Invalid, implementer
 
 from pyams_auth_oauth.interfaces import IOAuthLoginConfiguration, IOAuthLoginProviderConnection
 from pyams_auth_oauth.plugin import PROVIDERS_INFO
-from pyams_auth_oauth.zmi.interfaces import IOauthConfigurationMenu
+from pyams_auth_oauth.zmi.interfaces import IOAuthProvidersTable, IOAuthProvidersView, IOauthConfigurationMenu
 from pyams_form.ajax import ajax_form_config
 from pyams_form.field import Fields
 from pyams_form.interfaces.form import IAJAXFormRenderer, IAddForm, IDataExtractedEvent
@@ -34,25 +34,25 @@ from pyams_pagelet.pagelet import pagelet_config
 from pyams_security.interfaces import ISecurityManager, IViewContextPermissionChecker
 from pyams_security.interfaces.base import MANAGE_SECURITY_PERMISSION
 from pyams_skin.interfaces.view import IModalPage
-from pyams_skin.interfaces.viewlet import IHelpViewletManager
+from pyams_skin.interfaces.viewlet import IFormHeaderViewletManager
 from pyams_skin.viewlet.actions import ContextAddAction
 from pyams_skin.viewlet.help import AlertMessage
 from pyams_table.column import GetAttrColumn
 from pyams_table.interfaces import IColumn, IValues
 from pyams_utils.adapter import ContextAdapter, ContextRequestViewAdapter, adapter_config
+from pyams_utils.factory import factory_config
 from pyams_utils.interfaces import MISSING_INFO
 from pyams_utils.registry import get_utility
 from pyams_utils.url import absolute_url
 from pyams_viewlet.viewlet import viewlet_config
 from pyams_zmi.form import AdminModalAddForm, AdminModalEditForm
-from pyams_zmi.helper.container import delete_container_element
-from pyams_zmi.helper.event import get_json_table_row_add_callback, \
-    get_json_table_row_refresh_callback
+from pyams_zmi.helper.container import delete_container_element, switch_element_attribute
+from pyams_zmi.helper.event import get_json_table_row_add_event, get_json_table_row_refresh_event
 from pyams_zmi.interfaces import IAdminLayer, TITLE_SPAN_BREAK
 from pyams_zmi.interfaces.form import IFormTitle
 from pyams_zmi.interfaces.table import ITableElementEditor
 from pyams_zmi.interfaces.viewlet import IToolbarViewletManager
-from pyams_zmi.table import I18nColumnMixin, Table, TableAdminView, TableElementEditor, \
+from pyams_zmi.table import AttributeSwitcherColumn, I18nColumnMixin, Table, TableAdminView, TableElementEditor, \
     TrashColumn
 from pyams_zmi.utils import get_object_label
 from pyams_zmi.zmi.viewlet.menu import NavigationMenuItem
@@ -73,8 +73,12 @@ class OAuthProvidersMenu(NavigationMenuItem):
     href = '#oauth-providers.html'
 
 
+@factory_config(IOAuthProvidersTable)
 class OAuthProvidersTable(Table):
     """OAuth providers table"""
+
+    sort_on = 1
+    display_if_empty = True
 
     @reify
     def data_attributes(self):
@@ -86,7 +90,7 @@ class OAuthProvidersTable(Table):
         return attributes
 
 
-@adapter_config(required=(ISecurityManager, IAdminLayer, OAuthProvidersTable),
+@adapter_config(required=(ISecurityManager, IAdminLayer, IOAuthProvidersTable),
                 provides=IValues)
 class OAuthProvidersTableValues(ContextRequestViewAdapter):
     """OAuth providers table values adapter"""
@@ -97,8 +101,37 @@ class OAuthProvidersTableValues(ContextRequestViewAdapter):
         yield from IOAuthLoginConfiguration(self.context).values()
 
 
+@adapter_config(name='enabled',
+                required=(ISecurityManager, IAdminLayer, IOAuthProvidersTable),
+                provides=IColumn)
+class OAuthProvidersSwitcherColumn(AttributeSwitcherColumn):
+    """OAuth providers enabled column"""
+
+    hint = _("Click icon to enable or disable this provider")
+
+    container_intf = IOAuthLoginConfiguration
+    attribute_name = 'enabled'
+    attribute_switcher = 'switch-enabled-oauth-provider.json'
+
+    icon_on_class = 'fas fa-shop-lock'
+    icon_off_class = 'fas fa-shop-slash'
+
+    weight = 10
+
+
+@view_config(name='switch-enabled-oauth-provider.json',
+             context=IOAuthLoginConfiguration,
+             request_type=IPyAMSLayer, request_method='POST',
+             renderer='json')
+def switch_enabled_oauth_provider(request):
+    """Switch enabled OAuth provider"""
+    return switch_element_attribute(request,
+                                    table_factory=IOAuthProvidersTable,
+                                    parent_intf=ISecurityManager)
+
+
 @adapter_config(name='id',
-                required=(ISecurityManager, IAdminLayer, OAuthProvidersTable),
+                required=(ISecurityManager, IAdminLayer, IOAuthProvidersTable),
                 provides=IColumn)
 class OAuthProvidersIdColumn(I18nColumnMixin, GetAttrColumn):
     """OAuth providers ID column"""
@@ -106,11 +139,11 @@ class OAuthProvidersIdColumn(I18nColumnMixin, GetAttrColumn):
     i18n_header = _("ID")
     attr_name = 'provider_id'
 
-    weight = 10
+    weight = 15
 
 
 @adapter_config(name='provider',
-                required=(ISecurityManager, IAdminLayer, OAuthProvidersTable),
+                required=(ISecurityManager, IAdminLayer, IOAuthProvidersTable),
                 provides=IColumn)
 class OAuthProvidersProviderColumn(I18nColumnMixin, GetAttrColumn):
     """OAuth providers provider column"""
@@ -129,7 +162,7 @@ class OAuthProvidersProviderColumn(I18nColumnMixin, GetAttrColumn):
 
 
 @adapter_config(name='trash',
-                required=(ISecurityManager, IAdminLayer, OAuthProvidersTable),
+                required=(ISecurityManager, IAdminLayer, IOAuthProvidersTable),
                 provides=IColumn)
 class OAuthProvidersTrashColumn(TrashColumn):
     """OAuth providers trash column"""
@@ -137,33 +170,39 @@ class OAuthProvidersTrashColumn(TrashColumn):
 
 @pagelet_config(name='oauth-providers.html',
                 context=ISecurityManager, layer=IPyAMSLayer,
-                permission=MANAGE_SECURITY_PERMISSION, xhr=True)
+                permission=MANAGE_SECURITY_PERMISSION)
+@implementer(IOAuthProvidersView)
 class OAuthProvidersView(TableAdminView):
     """OAuth providers view"""
 
     table_label = _("Registered OAuth providers")
-    table_class = OAuthProvidersTable
+    table_class = IOAuthProvidersTable
 
 
 @viewlet_config(name='oauth-providers.help',
-                context=ISecurityManager, layer=IAdminLayer, view=OAuthProvidersView,
-                manager=IHelpViewletManager, weight=10)
+                context=ISecurityManager, layer=IAdminLayer, view=IOAuthProvidersView,
+                manager=IFormHeaderViewletManager, weight=10)
 class OAuthProvidersHelp(AlertMessage):
     """OAuth providers view help"""
 
     status = 'info'
-    css_class = 'mx-2'
+    css_class = 'p-2'
     _message = _("""You can provide as many OAuth connections as you want.
 Each connection must have a unique integer ID.
 """)
 
 
 @view_config(name='delete-element.json',
-             context=IOAuthLoginConfiguration, request_type=IPyAMSLayer,
-             permission=MANAGE_SECURITY_PERMISSION, renderer='json', xhr=True)
+             context=IOAuthLoginConfiguration,
+             request_type=IPyAMSLayer, request_method='POST',
+             permission=MANAGE_SECURITY_PERMISSION,
+             renderer='json')
 def delete_oauth_provider(request):
     """OAuth provider delete view"""
-    return delete_container_element(request)
+    return delete_container_element(request,
+                                    container_factory=IOAuthLoginConfiguration,
+                                    table_factory=IOAuthProvidersTable,
+                                    parent_intf=ISecurityManager)
 
 
 @adapter_config(required=(IOAuthLoginProviderConnection, IAdminLayer, Interface),
@@ -185,7 +224,7 @@ class OAuthProviderPermissionChecker(ContextAdapter):
 #
 
 @viewlet_config(name='add-oauth-provider.menu',
-                context=ISecurityManager, layer=IAdminLayer, view=OAuthProvidersTable,
+                context=ISecurityManager, layer=IAdminLayer, view=IOAuthProvidersView,
                 manager=IToolbarViewletManager, weight=10,
                 permission=MANAGE_SECURITY_PERMISSION)
 class OAuthProviderAddAction(ContextAddAction):
@@ -208,7 +247,7 @@ class OAuthProviderAddForm(AdminModalAddForm):
     subtitle = _("New OAuth provider")
     legend = _("New OAuth provider properties")
 
-    fields = Fields(IOAuthLoginProviderConnection).omit('__parent__', '__name__')
+    fields = Fields(IOAuthLoginProviderConnection).omit('__parent__', '__name__', 'enabled')
     content_factory = IOAuthLoginProviderConnection
 
     def update_content(self, obj, data):
@@ -250,9 +289,10 @@ class OAuthProviderAddFormRenderer(ContextRequestViewAdapter):
             return None
         sm = get_utility(ISecurityManager)
         return {
-            'callbacks': [
-                get_json_table_row_add_callback(sm, self.request,
-                                                OAuthProvidersTable, changes)
+            'status': 'success',
+            '@myams.events': [
+                get_json_table_row_add_event(sm, self.request,
+                                             IOAuthProvidersTable, changes)
             ]
         }
 
@@ -273,7 +313,7 @@ class OAuthProviderEditForm(AdminModalEditForm):
 
     legend = _("OAuth provider properties")
 
-    fields = Fields(IOAuthLoginProviderConnection).omit('__parent__', '__name__')
+    fields = Fields(IOAuthLoginProviderConnection).omit('__parent__', '__name__', 'enabled')
 
 
 @adapter_config(required=(IOAuthLoginProviderConnection, IAdminLayer, IModalPage),
@@ -311,8 +351,10 @@ class OAuthProviderEditFormRenderer(ContextRequestViewAdapter):
         sm = get_utility(ISecurityManager)
         provider = self.view.context
         return {
-            'callbacks': [
-                get_json_table_row_refresh_callback(sm, self.request,
-                                                    OAuthProvidersTable, provider)
+            'status': 'success',
+            '@myams.message': self.request.localizer.translate(self.view.success_message),
+            '@myams.events': [
+                get_json_table_row_refresh_event(sm, self.request,
+                                                 IOAuthProvidersTable, provider)
             ]
         }

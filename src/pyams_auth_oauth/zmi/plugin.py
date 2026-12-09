@@ -22,12 +22,12 @@ from pyams_auth_oauth.zmi.interfaces import IOauthConfigurationMenu
 from pyams_form.ajax import ajax_form_config
 from pyams_form.browser.checkbox import SingleCheckBoxFieldWidget
 from pyams_form.field import Fields
-from pyams_form.interfaces.form import IGroup
+from pyams_form.interfaces.form import IFormContent, IGroup
 from pyams_layer.interfaces import IPyAMSLayer
 from pyams_security.interfaces import ISecurityManager
 from pyams_security.interfaces.base import MANAGE_SECURITY_PERMISSION
 from pyams_security_views.zmi import ISecurityMenu
-from pyams_skin.interfaces.viewlet import IHeaderViewletManager
+from pyams_skin.interfaces.viewlet import IFormHeaderViewletManager
 from pyams_skin.viewlet.help import AlertMessage
 from pyams_utils.adapter import adapter_config
 from pyams_viewlet.manager import viewletmanager_config
@@ -73,13 +73,16 @@ class OAuthConfigurationGroup(FormGroupChecker):
     fields = Fields(IOAuthSecurityConfiguration)
     fields['use_login_popup'].widget_factory = SingleCheckBoxFieldWidget
 
-    def get_content(self):
-        return IOAuthSecurityConfiguration(self.context)
+
+@adapter_config(required=(ISecurityManager, IAdminLayer, OAuthSecurityConfigurationEditForm),
+                provides=IFormContent)
+def oauth_configuration_content(context, request, form):
+    return IOAuthSecurityConfiguration(context)
 
 
 @viewlet_config(name='oauth-configuration.header',
-                context=ISecurityManager, layer=IAdminLayer, view=OAuthConfigurationGroup,
-                manager=IHeaderViewletManager, weight=1)
+                context=IOAuthSecurityConfiguration, layer=IAdminLayer, view=OAuthConfigurationGroup,
+                manager=IFormHeaderViewletManager, weight=1)
 class OauthConfigurationHeader(AlertMessage):
     """Oauth configuration header"""
 

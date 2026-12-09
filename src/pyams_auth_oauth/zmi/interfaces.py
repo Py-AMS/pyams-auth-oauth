@@ -15,10 +15,29 @@
 This modules declares interfaces which are provided by PyAMS_auth_oauth components.
 """
 
-__docformat__ = 'restructuredtext'
+from zope.interface import Interface
 
+from pyams_table.interfaces import ITable
 from pyams_viewlet.interfaces import IViewletManager
+
+__docformat__ = 'restructuredtext'
 
 
 class IOauthConfigurationMenu(IViewletManager):
     """OAuth configuration menu marker interface"""
+
+
+class IOAuthProvidersTable(ITable):
+    """OAuth providers table marker interface"""
+
+
+class IOAuthProvidersView(Interface):
+    """OAuth providers view marker interface"""
+
+
+class IOAuthUsersSearchResultsTable(ITable):
+    """OAuth users search results table marker interface"""
+
+
+class IOAuthUsersSearchView(Interface):
+    """OAuth users search view marker interface"""

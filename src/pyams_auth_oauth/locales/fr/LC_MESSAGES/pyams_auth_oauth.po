@@ -13,7 +13,7 @@ msgstr ""
 
 #: src/pyams_auth_oauth/interfaces.py:50
 msgid "Enable OAuth login?"
-msgstr "Activer la connexion OAuth/OAuth2 ?"
+msgstr "Activer la connexion OAuth/OAuth2"
 
 #: src/pyams_auth_oauth/interfaces.py:51
 msgid "Enable login via OAuth authentication"
@@ -47,7 +47,7 @@ msgstr ""
 
 #: src/pyams_auth_oauth/interfaces.py:74
 msgid "Use OAuth popup?"
-msgstr "Utiliser une popup de connexion ?"
+msgstr "Utiliser une popup de connexion"
 
 #: src/pyams_auth_oauth/interfaces.py:75
 msgid "If 'yes', a connection popup will be used"

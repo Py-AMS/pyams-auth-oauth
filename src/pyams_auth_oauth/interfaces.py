@@ -124,6 +124,11 @@ class IOAuthLoginProviderConnection(Interface):
 
     containers(IOAuthLoginConfiguration)
 
+    enabled = Bool(title=_("Enabled provider?"),
+                   description="If 'yes', this provider will be available for login",
+                   required=False,
+                   default=True)
+
     provider_id = Int(title=_("Provider ID"),
                       description=_("This value should be unique between all providers"),
                       required=True,

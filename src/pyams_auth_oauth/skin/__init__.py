@@ -64,7 +64,8 @@ class OAuthProvidersGroup(Viewlet):
         """Get sorted OAuth providers"""
         sm = get_utility(ISecurityManager)  # pylint: disable=invalid-name
         configuration = IOAuthLoginConfiguration(sm)
-        yield from sorted(configuration.values(),
+        yield from sorted(filter(lambda x: x.enabled,
+                                 configuration.values()),
                           key=lambda x: x.provider_id)
 
 

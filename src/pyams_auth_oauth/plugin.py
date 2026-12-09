@@ -434,6 +434,7 @@ class SecurityManagerOAuthTraverser(ContextAdapter):
 class OAuthLoginProviderConnection(Persistent, Contained):
     """OAuth login provider connection"""
 
+    enabled = FieldProperty(IOAuthLoginProviderConnection['enabled'])
     provider_id = FieldProperty(IOAuthLoginProviderConnection['provider_id'])
     provider_name = FieldProperty(IOAuthLoginProviderConnection['provider_name'])
     consumer_key = FieldProperty(IOAuthLoginProviderConnection['consumer_key'])
