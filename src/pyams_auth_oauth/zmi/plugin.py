@@ -20,7 +20,6 @@ from zope.interface import Interface
 from pyams_auth_oauth.interfaces import IOAuthSecurityConfiguration
 from pyams_auth_oauth.zmi.interfaces import IOauthConfigurationMenu
 from pyams_form.ajax import ajax_form_config
-from pyams_form.browser.checkbox import SingleCheckBoxFieldWidget
 from pyams_form.field import Fields
 from pyams_form.interfaces.form import IFormContent, IGroup
 from pyams_layer.interfaces import IPyAMSLayer
@@ -64,16 +63,6 @@ class OAuthSecurityConfigurationEditForm(AdminEditForm):
     fields = Fields(Interface)
 
 
-@adapter_config(name='oauth-configuration',
-                required=(ISecurityManager, IAdminLayer, OAuthSecurityConfigurationEditForm),
-                provides=IGroup)
-class OAuthConfigurationGroup(FormGroupChecker):
-    """OAuth configuration edit group"""
-
-    fields = Fields(IOAuthSecurityConfiguration)
-    fields['use_login_popup'].widget_factory = SingleCheckBoxFieldWidget
-
-
 @adapter_config(required=(ISecurityManager, IAdminLayer, OAuthSecurityConfigurationEditForm),
                 provides=IFormContent)
 def oauth_configuration_content(context, request, form):
@@ -81,7 +70,7 @@ def oauth_configuration_content(context, request, form):
 
 
 @viewlet_config(name='oauth-configuration.header',
-                context=IOAuthSecurityConfiguration, layer=IAdminLayer, view=OAuthConfigurationGroup,
+                context=IOAuthSecurityConfiguration, layer=IAdminLayer, view=OAuthSecurityConfigurationEditForm,
                 manager=IFormHeaderViewletManager, weight=1)
 class OauthConfigurationHeader(AlertMessage):
     """Oauth configuration header"""
@@ -96,3 +85,12 @@ to store profiles of users which will be registered using this protocol; you wil
 register API keys for providers that you want to allow connection from, before recording them \
 in the security manager...
 """)
+
+
+@adapter_config(name='oauth-configuration',
+                required=(ISecurityManager, IAdminLayer, OAuthSecurityConfigurationEditForm),
+                provides=IGroup)
+class OAuthConfigurationGroup(FormGroupChecker):
+    """OAuth configuration edit group"""
+
+    fields = Fields(IOAuthSecurityConfiguration)
